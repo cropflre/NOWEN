@@ -34,7 +34,7 @@ describe('formatTime', () => {
 
 describe('formatDate', () => {
   it('应该格式化日期', () => {
-    const date = new Date('2024-01-15')
+    const date = new Date(2024, 0, 15)
     const result = formatDate(date)
     // 验证包含月份和日期
     expect(result).toContain('15')

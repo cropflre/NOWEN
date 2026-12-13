@@ -44,7 +44,6 @@ function loadViewMode(): ViewMode {
 export function SidebarNav({ items, pinnedCount = 0, className = "" }: SidebarNavProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
-  const [isVisible, setIsVisible] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const { t } = useTranslation();
 
@@ -68,83 +67,6 @@ export function SidebarNav({ items, pinnedCount = 0, className = "" }: SidebarNa
     const observer = new MutationObserver(update);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
-  }, []);
-
-  // 检测页面滚动高度，决定是否显示侧边栏
-  useEffect(() => {
-    const checkVisibility = () => {
-      // 当页面内容足够长时显示侧边栏（至少滚动 300px 或页面高度大于 1.5 倍视口高度）
-      const pageHeight = document.documentElement.scrollHeight;
-      const viewportHeight = window.innerHeight;
-      const hasEnoughContent = pageHeight > viewportHeight * 1.5;
-      // 如果存在模块项（如灵感云），即使分类为空也允许显示
-      const hasModule = items.some((it) => it.kind === "module");
-      setIsVisible((hasEnoughContent && items.length > 0) || hasModule);
-    };
-
-    checkVisibility();
-    window.addEventListener("resize", checkVisibility);
-    
-    // 使用 MutationObserver 监听 DOM 变化
-    const observer = new MutationObserver(checkVisibility);
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    return () => {
-      window.removeEventListener("resize", checkVisibility);
-      observer.disconnect();
-    };
-  }, [items]);
-
-  // 监听滚动，高亮当前可见的分类
-  useEffect(() => {
-    const handleScroll = () => {
-      const sections = document.querySelectorAll("[data-category-id]");
-      const pinnedSection = document.querySelector("[data-section='pinned']");
-      
-      let currentId: string | null = null;
-      const scrollTop = window.scrollY + 200; // 偏移量，提前触发
-
-      // 检查置顶区域
-      if (pinnedSection) {
-        const rect = pinnedSection.getBoundingClientRect();
-        const top = rect.top + window.scrollY;
-        if (scrollTop >= top && scrollTop < top + rect.height) {
-          currentId = "pinned";
-        }
-      }
-
-      // 检查各分类区域
-      sections.forEach((section) => {
-        const rect = section.getBoundingClientRect();
-        const top = rect.top + window.scrollY;
-        if (scrollTop >= top && scrollTop < top + rect.height) {
-          currentId = section.getAttribute("data-category-id");
-        }
-      });
-
-      setActiveId(currentId);
-    };
-
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  // 点击导航项，分类项滚动 / 模块项触发回调
-  const handleItemClick = useCallback((item: NavItem) => {
-    if (item.kind === "module") {
-      item.onClick?.();
-      return;
-    }
-    const id = item.id;
-    const section = id === "pinned" 
-      ? document.querySelector("[data-section='pinned']")
-      : document.querySelector(`[data-category-id="${id}"]`);
-    
-    if (section) {
-      const top = section.getBoundingClientRect().top + window.scrollY - 100;
-      window.scrollTo({ top, behavior: "smooth" });
-    }
   }, []);
 
   // 灵感速记 Context（可选：未在 Provider 中则返回 null）
@@ -190,13 +112,75 @@ export function SidebarNav({ items, pinnedCount = 0, className = "" }: SidebarNa
     return [...head, ...categoryItems, ...incomingModules, ...builtinModules];
   }, [items, pinnedCount, t, cloudModuleItem]);
 
+  const categoryIds = useMemo(
+    () => allItems.filter((item) => item.kind !== "module").map((item) => item.id),
+    [allItems],
+  );
+
+  // IntersectionObserver performs visibility calculation in the browser's async
+  // observation phase. It replaces the previous scroll handler that synchronously
+  // called getBoundingClientRect() for every category on every scroll event.
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || categoryIds.length === 0) return;
+
+    const visible = new Map<string, number>();
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        const id = entry.target.getAttribute("data-section") === "pinned"
+          ? "pinned"
+          : entry.target.getAttribute("data-category-id");
+        if (!id) return;
+        if (entry.isIntersecting) visible.set(id, entry.intersectionRatio);
+        else visible.delete(id);
+      });
+
+      let nextId: string | null = null;
+      let bestRatio = -1;
+      visible.forEach((ratio, id) => {
+        if (ratio > bestRatio) {
+          bestRatio = ratio;
+          nextId = id;
+        }
+      });
+      setActiveId((previous) => previous === nextId ? previous : nextId);
+    }, {
+      root: null,
+      rootMargin: "-16% 0px -64% 0px",
+      threshold: [0, 0.01, 0.2, 0.5, 0.8],
+    });
+
+    categoryIds.forEach((id) => {
+      const element = id === "pinned"
+        ? document.querySelector("[data-section='pinned']")
+        : document.querySelector(`[data-category-id="${CSS.escape(id)}"]`);
+      if (element) observer.observe(element);
+    });
+    return () => observer.disconnect();
+  }, [categoryIds]);
+
+  const handleItemClick = useCallback((item: NavItem) => {
+    if (item.kind === "module") {
+      item.onClick?.();
+      return;
+    }
+
+    const section = item.id === "pinned"
+      ? document.querySelector("[data-section='pinned']")
+      : document.querySelector(`[data-category-id="${CSS.escape(item.id)}"]`);
+
+    if (section instanceof HTMLElement) {
+      section.style.scrollMarginTop = "100px";
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
   // 球形态徽标只反映分类总数（不含模块项），保持原有语义
   const totalCount = useMemo(
     () => allItems.filter((it) => it.kind !== "module").reduce((sum, it) => sum + (it.count || 0), 0),
     [allItems]
   );
 
-  if (!isVisible) return null;
+  if (!items.length && !pinnedCount && !cloudModuleItem?.count) return null;
 
   return (
     <motion.div

@@ -2,9 +2,6 @@ import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
   motion,
   AnimatePresence,
-  useMotionValue,
-  useSpring,
-  useTransform,
 } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { Grip } from "lucide-react";
@@ -96,7 +93,6 @@ export function FloatingDock({
   leftItems,
   className,
 }: FloatingDockProps) {
-  const hoverMouseX = useMotionValue(Infinity);
   const [isDark, setIsDark] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(loadCollapsed);
@@ -167,15 +163,13 @@ export function FloatingDock({
       dragStartPos.current = { ...posRef.current };
       dragStartMouse.current = { x: e.clientX, y: e.clientY };
       dockRef.current?.setPointerCapture(e.pointerId);
-      hoverMouseX.set(Infinity);
     },
-    [hoverMouseX, isCollapsed]
+    [isCollapsed]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
       if (!isDragging) {
-        if (!isCollapsed) hoverMouseX.set(e.clientX);
         return;
       }
       const dx = e.clientX - dragStartMouse.current.x;
@@ -186,7 +180,7 @@ export function FloatingDock({
       posRef.current = { x: nx, y: ny };
       setPos({ x: nx, y: ny });
     },
-    [isDragging, hoverMouseX, isCollapsed]
+    [isDragging]
   );
 
   const handlePointerUp = useCallback(() => {
@@ -224,9 +218,6 @@ export function FloatingDock({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onMouseLeave={() => {
-        if (!isDragging) hoverMouseX.set(Infinity);
-      }}
     >
       <AnimatePresence mode="wait">
         {isCollapsed ? (
@@ -335,7 +326,6 @@ export function FloatingDock({
                 {leftItems.map((item) => (
                   <DockItem
                     key={item.id}
-                    mouseX={hoverMouseX}
                     isDark={isDark}
                     isDragging={isDragging}
                     isMobile={isMobile}
@@ -351,7 +341,6 @@ export function FloatingDock({
             {items.map((item) => (
               <DockItem
                 key={item.id}
-                mouseX={hoverMouseX}
                 isDark={isDark}
                 isDragging={isDragging}
                 isMobile={isMobile}
@@ -373,7 +362,6 @@ interface DockItemProps {
   onClick?: () => void;
   subItems?: DockItemType[];
   isActive?: boolean;
-  mouseX: ReturnType<typeof useMotionValue<number>>;
   isDark: boolean;
   isDragging: boolean;
   isMobile: boolean;
@@ -385,7 +373,7 @@ function DockItem({
   href,
   onClick,
   subItems,
-  mouseX,
+  isActive,
   isDark,
   isDragging,
   isMobile,
@@ -407,24 +395,6 @@ function DockItem({
     document.addEventListener("pointerdown", handleOutside as any);
     return () => document.removeEventListener("pointerdown", handleOutside as any);
   }, [showSubmenu]);
-
-  const distance = useTransform(mouseX, (val) => {
-    const bounds = ref.current?.getBoundingClientRect() ?? { x: 0, width: 0 };
-    return val - bounds.x - bounds.width / 2;
-  });
-
-  // Mini 版尺寸：基础 36，鱼眼放大到 52；移动端固定 36 以提升性能
-  const widthSync = useTransform(distance, [-120, 0, 120], isMobile ? [36, 36, 36] : [36, 52, 36]);
-  const heightSync = useTransform(distance, [-120, 0, 120], isMobile ? [36, 36, 36] : [36, 52, 36]);
-
-  const width = useSpring(widthSync, isMobile
-    ? { stiffness: 500, damping: 30 }
-    : { mass: 0.1, stiffness: 200, damping: 15 }
-  );
-  const height = useSpring(heightSync, isMobile
-    ? { stiffness: 500, damping: 30 }
-    : { mass: 0.1, stiffness: 200, damping: 15 }
-  );
 
   const handleClick = (e: React.MouseEvent) => {
     if (isDragging) return;
@@ -458,8 +428,8 @@ function DockItem({
   return (
     <motion.div
       ref={ref}
-      style={{ width, height }}
-      className="relative flex items-center justify-center"
+      className="relative flex h-9 w-9 items-center justify-center transition-transform duration-150"
+      style={{ transform: isHovered && !isDragging ? 'translateY(-4px) scale(1.16)' : undefined, zIndex: isHovered ? 1 : undefined }}
       onMouseEnter={() => {
         if (isMobile) return;
         setIsHovered(true);
@@ -597,6 +567,8 @@ function DockItem({
       </AnimatePresence>
 
       <motion.button
+        aria-label={title}
+        aria-current={isActive ? "page" : undefined}
         onClick={handleClick}
         onPointerDown={(e) => e.stopPropagation()}
         className="w-full h-full rounded-lg flex items-center justify-center cursor-pointer overflow-hidden"
@@ -607,7 +579,7 @@ function DockItem({
           border: `1px solid ${
             isHovered ? "var(--color-primary)" : "var(--color-glass-border)"
           }`,
-          color: isHovered
+          color: isHovered || isActive
             ? "var(--color-primary)"
             : "var(--color-text-secondary)",
           transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -615,18 +587,7 @@ function DockItem({
         }}
         whileTap={{ scale: 0.9 }}
       >
-        {isMobile ? (
-          <div className="[&_svg]:w-4 [&_svg]:h-4">{icon}</div>
-        ) : (
-          <motion.div
-            className="[&_svg]:w-4 [&_svg]:h-4"
-            style={{
-              scale: useTransform(width, [36, 52], [1, 1.2]),
-            }}
-          >
-            {icon}
-          </motion.div>
-        )}
+        <div className="[&_svg]:w-4 [&_svg]:h-4">{icon}</div>
       </motion.button>
 
       {/* 移动端跳过装饰性光效动画以提升性能 */}

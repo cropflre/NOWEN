@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { checkAuthStatus, clearAuthStatus, isDemoMode, adminVerify } from '../lib/api';
 import { useHashRouter } from './useHashRouter';
-import type { PageType, AdminTabType } from './useHashRouter';
+import type { PageType } from './useHashRouter';
 
 export type { PageType, AdminTabType } from './useHashRouter';
 
-type LoginRedirectTarget = 'home' | 'admin';
+type LoginRedirectTarget = 'home' | 'library' | 'admin';
 
 export function useAuth() {
   const { page: currentPage, adminTab, navigateTo, setAdminTab } = useHashRouter();

@@ -1,0 +1,103 @@
+.ambient-bookmark-stage__toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1.35rem;
+}
+
+.ambient-bookmark-stage__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 620;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ambient-bookmark-stage__collections {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: safe center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.2rem 0.25rem 0.35rem;
+  scrollbar-width: none;
+}
+
+.ambient-bookmark-stage__collections::-webkit-scrollbar {
+  display: none;
+}
+
+.ambient-bookmark-stage__collections button {
+  --collection-accent: var(--color-primary);
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.48rem 0.72rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-bg-tertiary) 52%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 520;
+  transition:
+    transform 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.ambient-bookmark-stage__collections button:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--collection-accent) 22%, var(--color-glass-border));
+  background: color-mix(in srgb, var(--collection-accent) 8%, var(--color-bg-tertiary));
+}
+
+.ambient-bookmark-stage__collections button.is-active {
+  border-color: color-mix(in srgb, var(--collection-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--collection-accent) 12%, var(--color-glass));
+  color: var(--color-text-primary);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--collection-accent) 12%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.ambient-bookmark-stage__collections small {
+  display: grid;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  color: var(--color-text-muted);
+  font-size: 0.62rem;
+  line-height: 1;
+}
+
+.ambient-bookmark-stage__empty {
+  display: flex;
+  min-height: 160px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 0.75rem;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+.ambient-bookmark-stage__empty button {
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 9%, transparent);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.5rem 0.85rem;
+}

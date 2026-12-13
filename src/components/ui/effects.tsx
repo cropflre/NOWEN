@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { cn } from '../../lib/utils'
 
@@ -8,45 +8,99 @@ interface MeteorsProps {
 }
 
 const MAX_VISIBLE_METEORS = 6
+// Each flight occupies less than a quarter of its cycle. Keep phases stable
+// across renders so that ticking the clock never restarts a trail.
+const METEOR_LAYOUT = [
+  { left: '62%', top: '3%', delay: -1.2, distance: 410, tail: 96, angle: 33 },
+  { left: '2%', top: '17%', delay: -8.9, distance: 290, tail: 76, angle: 38 },
+  { left: '73%', top: '24%', delay: -5.1, distance: 370, tail: 112, angle: 35 },
+  { left: '12%', top: '1%', delay: -12.6, distance: 330, tail: 85, angle: 31 },
+  { left: '68%', top: '10%', delay: -3.2, distance: 310, tail: 72, angle: 34 },
+  { left: '5%', top: '28%', delay: -10.7, distance: 380, tail: 102, angle: 36 },
+]
+
+type MeteorStyle = React.CSSProperties & Record<`--${string}`, string | number>
+
+const METEOR_STYLES = `
+  @keyframes nowen-meteor-flight {
+    0% { transform: rotate(var(--angle)) translate3d(0, 0, 0); opacity: 0; }
+    4% { opacity: 0.78; }
+    13% { opacity: 0.44; }
+    23%, 100% {
+      transform: rotate(var(--angle)) translate3d(var(--distance), 0, 0);
+      opacity: 0;
+    }
+  }
+  .nowen-meteor-streak {
+    opacity: 0;
+    animation: nowen-meteor-flight 15.6s linear infinite;
+    will-change: transform, opacity;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nowen-meteor-streak { animation: none; }
+  }
+`
 
 export function Meteors({ number = MAX_VISIBLE_METEORS, className }: MeteorsProps) {
   const meteorCount = Math.max(0, Math.min(number, MAX_VISIBLE_METEORS))
-
-  // Keep each meteor's position and timing stable across parent re-renders.
-  // A long, staggered cycle keeps only one or two meteors visible at once.
-  const meteors = useMemo(
-    () =>
-      Array.from({ length: meteorCount }, (_, i) => ({
-        id: i,
-        left: `${35 + Math.random() * 75}%`,
-        top: `${Math.random() * 22}%`,
-        animationDelay: `${i * 2.2 + Math.random() * 1.2}s`,
-        animationDuration: `${12 + Math.random() * 3.5}s`,
-      })),
-    [meteorCount]
+  const meteors = useMemo(() => METEOR_LAYOUT.slice(0, meteorCount), [meteorCount])
+  const [isDocumentVisible, setIsDocumentVisible] = useState(() =>
+    typeof document === 'undefined' || document.visibilityState !== 'hidden',
   )
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      setIsDocumentVisible(document.visibilityState !== 'hidden')
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [])
 
   return (
     <div
       aria-hidden="true"
-      className={cn('absolute inset-0 overflow-hidden pointer-events-none', className)}
+      data-testid="meteor-layer"
+      data-meteor-count={meteorCount}
+      data-animation-profile="compositor"
+      data-paused={isDocumentVisible ? 'false' : 'true'}
+      className={cn('fixed inset-0 z-[3] overflow-hidden pointer-events-none', className)}
+      style={{
+        contain: 'layout paint style',
+        maskImage: 'radial-gradient(ellipse 42% 62% at 50% 28%, transparent 15%, #000 82%)',
+      }}
     >
-      {meteors.map((meteor) => (
-        <span
-          key={meteor.id}
-          className="absolute w-0.5 h-0.5 rounded-full bg-white/80 animate-meteor motion-reduce:hidden"
-          style={{
-            left: meteor.left,
-            top: meteor.top,
-            animationDelay: meteor.animationDelay,
-            animationDuration: meteor.animationDuration,
-            willChange: 'transform, opacity',
-          }}
-        >
-          {/* Tail */}
-          <span className="absolute top-1/2 -translate-y-1/2 w-[120px] h-px bg-gradient-to-r from-white/40 via-white/20 to-transparent" />
-        </span>
-      ))}
+      <style>{METEOR_STYLES}</style>
+      {meteors.map((meteor, index) => {
+        const style: MeteorStyle = {
+          left: meteor.left,
+          top: meteor.top,
+          background: 'rgba(255,255,255,0.98)',
+          boxShadow: '0 0 5px rgba(255,255,255,0.7)',
+          animationDelay: `${meteor.delay}s`,
+          animationPlayState: isDocumentVisible ? 'running' : 'paused',
+          '--distance': `min(34vw, ${meteor.distance}px)`,
+          '--angle': `${meteor.angle}deg`,
+        }
+
+        return (
+          <span
+            key={index}
+            data-testid="meteor-streak"
+            className="nowen-meteor-streak absolute block h-[2px] w-[2px] rounded-full"
+            style={style}
+          >
+            <span
+              className="absolute right-0 top-1/2 h-px -translate-y-1/2 rounded-full"
+              style={{
+                width: `min(18vw, ${meteor.tail}px)`,
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(175,210,255,0.23) 54%, rgba(255,255,255,0.74) 100%)',
+              }}
+            />
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -58,14 +112,17 @@ interface SparklesProps {
 }
 
 export function Sparkles({ children, className, sparkleCount = 10 }: SparklesProps) {
-  const sparkles = Array.from({ length: sparkleCount }, (_, i) => ({
-    id: i,
-    left: `${Math.random() * 100}%`,
-    top: `${Math.random() * 100}%`,
-    delay: Math.random() * 2,
-    duration: Math.random() * 1 + 1,
-    size: Math.random() * 4 + 2,
-  }))
+  const sparkles = useMemo(
+    () => Array.from({ length: sparkleCount }, (_, i) => ({
+      id: i,
+      left: `${Math.random() * 100}%`,
+      top: `${Math.random() * 100}%`,
+      delay: Math.random() * 2,
+      duration: Math.random() * 1 + 1,
+      size: Math.random() * 4 + 2,
+    })),
+    [sparkleCount],
+  )
 
   return (
     <span className={cn('relative inline-block', className)}>
@@ -113,7 +170,6 @@ interface GlowingBorderProps {
 export function GlowingBorder({ children, className, glowColor = '#667eea' }: GlowingBorderProps) {
   return (
     <div className={cn('relative group', className)}>
-      {/* Animated Border */}
       <div className="absolute -inset-[1px] rounded-2xl overflow-hidden">
         <motion.div
           className="absolute inset-0"
@@ -124,8 +180,7 @@ export function GlowingBorder({ children, className, glowColor = '#667eea' }: Gl
           transition={{ duration: 4, repeat: Infinity, ease: 'linear' }}
         />
       </div>
-      
-      {/* Content with background */}
+
       <div className="relative rounded-2xl bg-[#0d0d14]">
         {children}
       </div>
@@ -147,10 +202,8 @@ export function TracingBeam({ className, status = 'online' }: TracingBeamProps) 
 
   return (
     <div className={cn('relative w-1 h-full', className)}>
-      {/* Track */}
       <div className="absolute inset-0 rounded-full bg-white/5" />
-      
-      {/* Beam */}
+
       <motion.div
         className="absolute w-full rounded-full"
         style={{
@@ -166,8 +219,7 @@ export function TracingBeam({ className, status = 'online' }: TracingBeamProps) 
           ease: 'easeInOut',
         }}
       />
-      
-      {/* Glow */}
+
       <motion.div
         className="absolute w-4 h-4 -left-1.5 rounded-full"
         style={{
